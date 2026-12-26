@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مشوار التمرة في القصيم</title>
+<meta name="claude:search" content="لعبة متصفح تمشي فيها تمرة لها رجلين وتقطع شوارع فيها سيارات عبر مناطق القصيم. تتحرك بالأسهم أو السحب. تشبه لعبة عبور الشارع.">
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3dfb5;--ink:#3d2112;--btn:#2f6b4f;--on:#fff8e8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1d1a2e;--ink:#f6dfae}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1a2e;--ink:#f6dfae}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Lalezar,Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;gap:6px;touch-action:none;user-select:none}
+h1{margin:6px 0 0;font-size:1.5rem;font-weight:400}
+#hud{font-size:1.1rem}
+#wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:450/660;border-radius:10px}
+#pad{direction:ltr;display:grid;grid-template-columns:repeat(3,72px);gap:6px;padding-bottom:8px}
+button{font:1.4rem Lalezar,sans-serif;background:var(--btn);color:var(--on);border:0;border-radius:12px;height:46px}
+</style>
+</head>
+<body>
+<h1>مشوار التمرة في القصيم</h1>
+<div id="hud" aria-live="polite"></div>
+<div id="wrap"><canvas id="c" width="450" height="660"></canvas></div>
+<div id="pad">
+<span></span><button data-d="0,-1" aria-label="قدام">▲</button><span></span>
+<button data-d="-1,0" aria-label="يسار">◀</button><button data-d="0,1" aria-label="ورا">▼</button><button data-d="1,0" aria-label="يمين">▶</button>
+</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),hud=document.getElementById('hud');
+const towns=['بريدة','عنيزة','الرس','البكيرية','المذنب','البدائع'];
+const W=450,V=660,H=55,N=25,START=N-1;
+const dpr=Math.min(devicePixelRatio||1,2);c.width=W*dpr;c.height=V*dpr;
+let lvl,lives,score,best=0,p,px,py,cars,items,pops=[],state,farRow,safe=0,cam;
+try{best=+localStorage.getItem('tamraBest')||0}catch(e){}
+const road=r=>r>0&&r<START&&r%4!==0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function newGame(){lvl=0;lives=3;score=0;state='play';level()}
+function reset(){p={x:225,y:START};px=p.x;py=p.y;cam=N*H-V}
+function level(){
+ cars=[];items=[];farRow=START;
+ for(let r=0;r<N;r++){
+  if(road(r)){
+   const dir=r%2?1:-1,v=rnd(48,100)*(1+lvl*.13)*dir,off=rnd(0,300);
+   for(let k=0;k<2;k++)cars.push({r,x:(off+k*310)%620-90,v,w:Math.random()<.3?100:70,col:['#c0392b','#f5f5f0','#2d5f8b','#b8975a','#2f6b4f'][Math.random()*5|0]});
+  }
+  if(r>0&&r<START&&r%2===0)items.push({r,x:45+45*(Math.random()*9|0),gold:Math.random()<.2});
+ }
+ reset();
+}
+function pop(t,a,b){pops.push({t,a,b,life:1})}
+function add(n){score+=n;if(score>best){best=score;try{localStorage.setItem('tamraBest',best)}catch(e){}}}
+function lose(){lives--;pop('آخ!',p.x,p.y);if(!lives)state='lose';else reset()}
+function move(dx,dy){
+ if(state!=='play'){newGame();return}
+ p.x=Math.max(45,Math.min(405,p.x+dx*45));
+ p.y=Math.max(0,Math.min(START,p.y+dy));
+ if(p.y<farRow){farRow=p.y;add(10)}
+}
+function box(a,b,w,h,col,r=4){x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()}
+function oval(a,b,w,h,col){x.fillStyle=col;x.beginPath();x.ellipse(a,b,w,h,0,0,7);x.fill()}
+function text(t,a,b,s,col){x.fillStyle=col;x.font=s+'px Lalezar,Tahoma';x.textAlign='center';x.direction='rtl';x.fillText(t,a,b)}
+function palm(a,b){
+ oval(a+5,b+40,18,5,'#0003');box(a-4,b+10,8,30,'#7a4a24');
+ for(let i=0;i<4;i++)box(a-5,b+15+i*7,10,2,'#5d3418',1);
+ x.lineCap='round';
+ [['#245740',6],['#3d8a60',2]].forEach(([col,w])=>{x.strokeStyle=col;x.lineWidth=w;
+  [[-24,14],[-20,-3],[-7,-13],[9,-13],[21,-3],[25,14]].forEach(([u,v])=>{x.beginPath();x.moveTo(a,b+10);x.quadraticCurveTo(a+u/2,b+v-6,a+u,b+v+8);x.stroke()})});
+ oval(a-5,b+16,3,5,'#e8982a');oval(a+5,b+16,3,5,'#e8982a');
+}
+function tent(a,b){x.fillStyle='#8e2f25';x.beginPath();x.moveTo(a-34,b+40);x.lineTo(a,b+8);x.lineTo(a+34,b+40);x.fill();
+ box(a-30,b+31,60,3,'#f4ead2',1);x.fillStyle='#2b1509';x.beginPath();x.moveTo(a-9,b+40);x.lineTo(a,b+22);x.lineTo(a+9,b+40);x.fill()}
+function date(a,b,t){
+ const moving=Math.abs(px-p.x)+Math.abs(py-p.y)*H>2,s=Math.sin(t/(moving?55:220))*(moving?7:2),j=moving?-6:0;
+ oval(a,b+23,15,5,'#0004');b+=j;
+ x.strokeStyle='#2b1509';x.lineWidth=4;x.lineCap='round';x.lineJoin='round';
+ [[-6,s],[6,-s]].forEach(([u,k])=>{x.beginPath();x.moveTo(a+u,b+10);x.lineTo(a+u+k/2,b+22-Math.max(0,k/2));x.lineTo(a+u+k/2+6,b+22-Math.max(0,k/2));x.stroke()});
+ [-1,1].forEach(d=>{x.beginPath();x.moveTo(a+d*12,b-2);x.lineTo(a+d*19,b+4+d*s/2);x.stroke()});
+ const g=x.createRadialGradient(a-5,b-10,2,a,b-3,22);g.addColorStop(0,'#b8662c');g.addColorStop(1,'#5a220c');
+ oval(a,b-3,14,19,g);box(a-5,b-25,10,6,'#e2c067',2);
+ [-5,5].forEach(u=>{oval(a+u,b-7,4,4.5,'#fff');oval(a+u,b-6,2,2.2,'#000')});
+ x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(a,b+1,5,.3,2.8);x.stroke();
+}
+function car(k,y){
+ oval(k.x+k.w/2,y+44,k.w/2+3,6,'#0004');
+ box(k.x+8,y+6,14,42,'#1c1c1c');box(k.x+k.w-22,y+6,14,42,'#1c1c1c');
+ box(k.x,y+10,k.w,35,k.col,10);
+ const f=k.v>0;
+ box(k.x+(f?k.w-36:16),y+14,20,27,'#9fd3e6');
+ box(k.x+(f?16:k.w-44),y+14,28,27,'#0002');
+ [14,35].forEach(d=>{box(k.x+(f?k.w-4:0),y+d,4,7,'#ffe066');box(k.x+(f?0:k.w-4),y+d,4,7,'#e23b2e')});
+}
+let last=performance.now();
+function loop(t){
+ const dt=Math.min(.05,(t-last)/1000);last=t;
+ const e=Math.min(1,dt*16);px+=(p.x-px)*e;py+=(p.y-py)*e;
+ cam+=(Math.max(0,Math.min(N*H-V,py*H-V*.65))-cam)*Math.min(1,dt*7);
+ x.setTransform(dpr,0,0,dpr,0,0);
+ for(let r=0;r<N;r++){
+  const y=r*H-cam;if(y<-H||y>V)continue;
+  if(road(r)){
+   box(0,y,W,H,'#46464e',0);
+   if(road(r+1))for(let i=8;i<W;i+=50)box(i,y+H-2,26,3,'#f4d35e',1);
+   if(!road(r-1))box(0,y,W,3,'#eee',0);
+  }else{
+   box(0,y,W,H,r===0?'#7fae62':'#e4bd74',0);
+   for(let i=0;i<30;i++)box((i*67+r*31)%W,y+(i*23+r*11)%H,3,2,'#0000001c',1);
+  }
+ }
+ for(let r=0;r<N;r+=4){
+  const y=r*H-cam;
+  if(r%8===4){tent(46,y);palm(410,y+8)}else{palm(28,y+8);palm(420,y+8)}
+ }
+ text('خط الوصول: '+towns[lvl],225,34-cam,22,'#14301f');
+ for(let i=items.length-1;i>=0;i--){
+  const m=items[i],y=m.r*H-cam+28+Math.sin(t/250+i)*3;
+  oval(m.x,y,13,13,m.gold?'#ffcf33':'#fff8e8');text(m.gold?'★':'☕',m.x,y+6,17,'#5a220c');
+  if(state==='play'&&m.r===p.y&&Math.abs(m.x-px)<22&&Math.abs(py-m.r)<.4){
+   const n=m.gold?100:25;add(n);pop('+'+n,m.x,m.r);items.splice(i,1);
+  }
+ }
+ for(const k of cars){
+  if(state==='play'){k.x+=k.v*dt;if(k.x>530)k.x=-90;if(k.x<-90)k.x=530}
+  const y=k.r*H-cam;if(y>-H&&y<V)car(k,y);
+  if(state==='play'&&t>safe&&Math.abs(py-k.r)<.4&&px+10>k.x&&px-10<k.x+k.w){safe=t+1000;lose()}
+ }
+ if(t>safe||state!=='play'||Math.floor(t/90)%2)date(px,py*H-cam+28,t);
+ pops=pops.filter(o=>(o.life-=dt)>0);
+ pops.forEach(o=>text(o.t,o.a,o.b*H-cam-(1-o.life)*30,24,'#fff'));
+ if(state==='play'&&p.y===0&&py<.1){
+  add(200+lives*50);
+  if(lvl===towns.length-1)state='win';else{lvl++;level();pop('وصلت! هلا بـ'+towns[lvl],225,START-3)}
+ }
+ if(state!=='play'){
+  box(50,220,350,190,'rgba(40,20,8,.93)',18);
+  text(state==='win'?'كفو! لفّيت القصيم':'انهرست التمرة!',225,275,34,'#ffe3a3');
+  text('نقاطك: '+score,225,325,26,'#fff');text('أعلى نتيجة: '+best,225,355,20,'#fff');
+  text('المس أي سهم وابدأ من جديد',225,390,18,'#ffe3a3');
+ }
+ const h='النقاط '+score+' | الأعلى '+best+' | '+towns[lvl]+' | '+'❤️'.repeat(lives);
+ if(hud.textContent!==h)hud.textContent=h;
+ requestAnimationFrame(loop);
+}
+document.querySelectorAll('button').forEach(b=>b.onpointerdown=()=>move(...b.dataset.d.split(',').map(Number)));
+document.querySelectorAll('button').forEach(b=>b.onclick=e=>{if(!e.detail)move(...b.dataset.d.split(',').map(Number))});
+const keys={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+addEventListener('keydown',e=>{if(keys[e.key]){e.preventDefault();move(...keys[e.key])}});
+let s0;
+c.onpointerdown=e=>s0=[e.clientX,e.clientY];
+c.onpointerup=e=>{if(!s0)return;const dx=e.clientX-s0[0],dy=e.clientY-s0[1];
+ if(Math.hypot(dx,dy)<20)move(0,-1);else if(Math.abs(dx)>Math.abs(dy))move(Math.sign(dx),0);else move(0,Math.sign(dy))};
+newGame();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
