@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سباق الطريق</title>
+<meta name="claude:search" content="لعبة سباق سيارات في المتصفح. تقود سيارة على طريق صحراوي وتتفادى السيارات وتجمع النقاط، والسرعة تزيد مع الوقت.">
+<style>
+:root{color-scheme:light;--bg:#f3dfb5;--ink:#2b1c10;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#171a26;--ink:#f6dfae}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#171a26;--ink:#f6dfae}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:bold 1.1rem Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px;touch-action:none;user-select:none}
+#wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:360/600;border-radius:12px}
+#pad{direction:ltr;display:flex;gap:12px;padding-bottom:10px}
+button{width:76px;height:60px;touch-action:none;border:0;border-radius:14px;background:#b3362b;color:#fff;font-size:1.6rem}
+</style>
+</head>
+<body>
+<div id="hud"></div>
+<div id="wrap"><canvas id="c" width="360" height="600"></canvas></div>
+<div id="pad"><button id="l" aria-label="يسار">◀</button><button id="b" style="background:#555;font-size:1rem">فرامل</button><button id="g" style="background:#2f6b4f;font-size:1rem">بنزين</button><button id="r" aria-label="يمين">▶</button></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),hud=document.getElementById('hud');
+const lanes=[90,150,210,270];
+let lane,me,cars,score,speed,gap,road=0,over=false,best=0,last=performance.now();
+try{best=+localStorage.getItem('raceBest')||0}catch(e){}
+let gas=0,brake=0,time=0,flash=0,bonus=0;
+const dpr=Math.min(devicePixelRatio||1,2);c.width=360*dpr;c.height=600*dpr;
+function start(){lane=1;me=lanes[1];cars=[];score=0;speed=230;gap=0;time=0;over=false}
+function steer(d){if(over){start();return}lane=Math.max(0,Math.min(3,lane+d))}
+function box(a,b,w,h,col,r=4){x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()}
+function car(a,b,col){
+ box(a-19,b+4,38,76,'#0004',10);
+ [8,52].forEach(d=>{box(a-24,b+d,8,18,'#111');box(a+16,b+d,8,18,'#111')});
+ box(a-20,b,40,76,col,11);
+ const sh=x.createLinearGradient(a-20,0,a+20,0);sh.addColorStop(0,'#0005');sh.addColorStop(.4,'#fff4');sh.addColorStop(1,'#0006');box(a-20,b,40,76,sh,11);
+ box(a-24,b+22,5,7,col,2);box(a+19,b+22,5,7,col,2);
+ box(a-16,b+70,10,4,'#ff3b30',2);box(a+6,b+70,10,4,'#ff3b30',2);
+ box(a-15,b+18,30,17,'#9fd3e6');box(a-15,b+53,30,10,'#9fd3e6');box(a-14,b+37,28,14,'#0002');
+ box(a-15,b+2,9,5,'#ffe066',2);box(a+6,b+2,9,5,'#ffe066',2);
+}
+function text(t,a,b,s){x.fillStyle='#fff';x.font='bold '+s+'px Tahoma';x.textAlign='center';x.direction='rtl';x.fillText(t,a,b)}
+const zones=[['القصيم','#e4bd74'],['الرياض','#3b3f5c'],['جدة','#ecd59a'],['أبها','#5f8f4e'],['تبوك','#e8eef2']];
+function deco(z,a,b,i){
+ if(z===1){box(a-24,b,48,100,'#1c2038');for(let n=0;n<12;n++)box(a-17+(n%3)*13,b+8+(n/3|0)*22,8,10,(n+i)%4?'#ffd966':'#555a7a',1);return}
+ if(z===2&&i){x.fillStyle='#fff';x.beginPath();x.moveTo(a,b-10);x.lineTo(a+18,b+28);x.lineTo(a,b+28);x.fill();box(a-16,b+32,36,9,'#8e2f25');return}
+ if(z>2){const m=z===3?'#3d6338':'#8a7b72';x.fillStyle=m;x.beginPath();x.moveTo(a-30,b+55);x.lineTo(a,b-5);x.lineTo(a+30,b+55);x.fill();x.fillStyle=z===3?'#d8e8e0aa':'#fff';x.beginPath();x.moveTo(a-10,b+15);x.lineTo(a,b-5);x.lineTo(a+10,b+15);x.fill();return}
+ box(a-3,b,6,34,'#7a4a24');x.fillStyle='#2f6b4f';for(let n=0;n<5;n++){x.beginPath();x.ellipse(a+(n-2)*9,b+Math.abs(n-2)*4-2,12,5,(n-2)*.4,0,7);x.fill()}
+}
+function loop(t){
+ const dt=Math.max(0,Math.min(.05,(t-last)/1000));last=t;
+ if(!over){
+  time+=dt;const goal=gas?620:brake?110:230+Math.min(150,time*3);
+  speed+=(goal-speed)*Math.min(1,dt*(brake?3:1.2));score+=dt*speed/20;road=(road+speed*dt)%240;gap-=speed*dt;
+  if(gap<=0){gap=200;cars.push({a:lanes[Math.random()*4|0],y:-90,col:['#f5f5f0','#2d5f8b','#2f6b4f','#b8975a','#555'][Math.random()*5|0]})}
+  cars.forEach(k=>k.y+=speed*.7*dt);
+  cars=cars.filter(k=>k.y<620);
+  me+=(lanes[lane]-me)*Math.min(1,dt*14);
+  flash-=dt;cars.forEach(k=>{if(!k.near&&k.y>500&&Math.abs(k.a-me)>=38&&Math.abs(k.a-me)<70){k.near=true;bonus=speed>420?50:25;score+=bonus;flash=.9}});
+  if(cars.some(k=>Math.abs(k.a-me)<38&&k.y+72>484&&k.y<556)){
+   over=true;
+   if(score>best){best=score|0;try{localStorage.setItem('raceBest',best)}catch(e){}}
+  }
+ }
+ x.setTransform(dpr,0,0,dpr,0,0);
+ const z=Math.floor(score/150)%5;box(0,0,360,600,zones[z][1],0);if(z===2){box(300,0,60,600,'#2a8fb5',0);for(let y=-60;y<600;y+=60)box(308+(y%120?18:0),y+road%60,24,3,'#fff8',1)}for(let i=0;i<90;i++)box((i*83)%360,(i*137+road*5)%600,3,2,'#0000001f',1);box(60,0,240,600,'#46464e',0);
+ box(63,0,4,600,'#eee',0);box(293,0,4,600,'#eee',0);
+ for(let y=-240;y<600;y+=60){[118,178,238].forEach(a=>box(a,y+road,4,30,'#f4d35e',1))}
+ for(let y=-240;y<600;y+=240){[28,332].forEach((a,i)=>deco(z,a,y+road+i*110,i))}
+ if(flash>0&&!over)text('شطفة! +'+bonus,180,440-(1-flash)*30,26);
+ box(248,8,104,34,'#000b',12);text(zones[z][0],300,32,18);
+ cars.forEach(k=>car(k.a,k.y,k.col));
+ if(speed>420&&!over)for(let i=0;i<10;i++)box(70+(i*71)%220,(i*173+road*10)%600,2,45,'#fff5',1);
+ car(me,480,'#c0392b');
+ if(brake&&!over){box(me-18,549,14,7,'#ff3b30aa');box(me+4,549,14,7,'#ff3b30aa')}
+ box(8,8,104,58,'#000b',12);text(Math.round(speed*.45),60,42,30);text('كم/س',60,60,13);
+ if(over){box(40,210,280,150,'#000c',16);text('صدمت!',180,255,32);text('نقاطك: '+(score|0),180,298,22);text('المس أي زر وابدأ من جديد',180,335,16)}
+ const h='النقاط '+(score|0)+' | الأعلى '+best;
+ if(hud.textContent!==h)hud.textContent=h;
+ requestAnimationFrame(loop);
+}
+document.getElementById('l').onpointerdown=()=>steer(-1);
+document.getElementById('r').onpointerdown=()=>steer(1);
+const hold=(id,f)=>{const el=document.getElementById(id);el.onpointerdown=()=>{if(over)start();f(1)};el.onpointerup=el.onpointerleave=el.onpointercancel=()=>f(0);el.oncontextmenu=e=>e.preventDefault()};
+hold('g',v=>gas=v);hold('b',v=>brake=v);
+addEventListener('keydown',e=>{if(e.key==='ArrowUp'){e.preventDefault();gas=1}if(e.key==='ArrowDown'){e.preventDefault();brake=1}});
+addEventListener('keyup',e=>{if(e.key==='ArrowUp')gas=0;if(e.key==='ArrowDown')brake=0});
+c.onpointerdown=e=>{const b=c.getBoundingClientRect();steer(e.clientX<b.left+b.width/2?-1:1)};
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();steer(-1)}if(e.key==='ArrowRight'){e.preventDefault();steer(1)}});
+start();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
